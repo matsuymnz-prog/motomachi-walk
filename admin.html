@@ -83,7 +83,7 @@ async function enter(){
 }
 $("go").onclick=async()=>{
   const {error}=await sb.auth.signInWithPassword({email:$("em").value,password:$("pw").value});
-  if(error){$("lmsg").hidden=false;$("lmsg").textContent="ログインできませんでした。";return}
+  if(error){$("lmsg").hidden=false;$("lmsg").textContent="ログインできませんでした:"+error.message;return}
   enter();
 };
 $("out").onclick=async()=>{await sb.auth.signOut();location.reload()};
