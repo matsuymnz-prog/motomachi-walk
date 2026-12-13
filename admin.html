@@ -67,12 +67,12 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px so
 <script>
 // ★ここを自分のSupabaseの値に書き換えます（Project Settings → API）
 const SUPABASE_URL="https://mmjwzavtectiehhrtdri.supabase.co";
-const SUPABASE_KEY="sb_publishable_Sa1oodYf6GzyGRWNFtANtg_K5MGnzNS";
+const SUPABASE_KEY="YOUR-ANON-PUBLIC-KEY";
 
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
-const F=[["name","お店・会社の名前"],["mission","ミッション"],["addr","場所"],["hours","営業時間"],["contact","連絡先"],["perk","参加者向け特典（任意）"]];
+const F=[["name","お店・会社の名前"],["mission","ミッション"],["addr","場所"],["hours","営業時間"],["contact","連絡先"],["perk","参加者向け特典（任意）"],["lat","緯度（例：35.681236）"],["lng","経度（例：139.767125）"]];
 let CPS=[],tmr=null;
 function note(t,ng){const m=$("msg");m.hidden=false;m.textContent=t;m.className="msg"+(ng?" ng":"")}
 
@@ -83,7 +83,7 @@ async function enter(){
 }
 $("go").onclick=async()=>{
   const {error}=await sb.auth.signInWithPassword({email:$("em").value,password:$("pw").value});
-  if(error){$("lmsg").hidden=false;$("lmsg").textContent="ログインできませんでした:"+error.message;return}
+  if(error){$("lmsg").hidden=false;$("lmsg").textContent="ログインできませんでした。";return}
   enter();
 };
 $("out").onclick=async()=>{await sb.auth.signOut();location.reload()};
@@ -101,7 +101,7 @@ function renderCps(){
 <label>お店の紹介文</label><textarea data-f="intro" rows="3">${esc(c.intro)}</textarea>
 <label>学生からのひとこと</label><textarea data-f="comment" rows="2">${esc(c.comment)}</textarea>
 <label><input type="checkbox" data-f="active" style="width:auto" ${c.active?"checked":""}> 参加者に表示する</label>
-<div class="row" style="margin-top:8px"><button class="b p" data-save>保存</button><button class="b" data-del>削除</button></div></div>`).join("");
+<div class="row" style="margin-top:8px"><button class="b p" data-save>保存</button><button class="b" data-here>今いる場所を入れる</button><button class="b" data-del>削除</button></div></div>`).join("");
 }
 $("cp").addEventListener("click",async e=>{
   if(e.target.id==="add"){
@@ -109,8 +109,17 @@ $("cp").addEventListener("click",async e=>{
     error?note(error.message,1):(await loadCps());return;
   }
   const card=e.target.closest("[data-id]");if(!card)return;const id=+card.dataset.id;
+  if(e.target.hasAttribute("data-here")){
+    if(!navigator.geolocation){note("この端末では現在地を使えません。",1);return}
+    navigator.geolocation.getCurrentPosition(p=>{
+      card.querySelector('[data-f="lat"]').value=p.coords.latitude.toFixed(6);
+      card.querySelector('[data-f="lng"]').value=p.coords.longitude.toFixed(6);
+      note("今いる場所を入れました。「保存」を押してください。");
+    },()=>note("現在地を取得できませんでした。位置情報の許可を確認してください。",1),{enableHighAccuracy:true,timeout:15000});
+    return;
+  }
   if(e.target.hasAttribute("data-save")){
-    const row={};card.querySelectorAll("[data-f]").forEach(i=>row[i.dataset.f]=i.type==="checkbox"?i.checked:i.type==="number"?+i.value:i.value);
+    const row={};card.querySelectorAll("[data-f]").forEach(i=>{const k=i.dataset.f;row[k]=i.type==="checkbox"?i.checked:i.type==="number"?+i.value:(k==="lat"||k==="lng")?(i.value.trim()===""||isNaN(parseFloat(i.value))?null:parseFloat(i.value)):i.value});
     const {error}=await sb.from("checkpoints").update(row).eq("id",id);
     error?note(error.message,1):note("保存しました。");
   }
