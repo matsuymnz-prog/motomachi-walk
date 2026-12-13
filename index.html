@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>元町ウォーキング大会</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root{color-scheme:light dark;--bg:#f3f6ef;--surface:#fff;--ink:#1d2b22;--sub:#5d6b62;--line:#d5ddd0;--accent:#1f7a4d;--on:#fff;--stamp:#e8553d;--soft:#e4efe3}
 @media (prefers-color-scheme:dark){:root{--bg:#141b17;--surface:#1d2721;--ink:#e8efe9;--sub:#9fb0a5;--line:#2e3b33;--accent:#4cc38a;--on:#0b1d13;--stamp:#ff7a63;--soft:#223229}}
@@ -56,6 +57,10 @@ dl{margin:0}
 .perk{background:color-mix(in srgb,var(--stamp) 12%,transparent)}
 #dclose{width:100%;border:none;border-top:1px solid var(--line);border-radius:0 0 20px 20px;padding:14px}
 button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-offset:2px}
+#mapbox{height:58vh;min-height:320px;border-radius:14px;border:1px solid var(--line);margin-bottom:10px}
+.pin{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;background:var(--accent);border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.45)}
+.pin.done{background:var(--stamp)}
+.me{width:18px;height:18px;border-radius:50%;background:#2d7ff9;border:3px solid #fff;box-shadow:0 0 0 3px rgba(45,127,249,.35)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -81,6 +86,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 <nav role="tablist">
 <button role="tab" data-t="walk" aria-selected="true">歩く</button>
 <button role="tab" data-t="scan" aria-selected="false">読み取る</button>
+<button role="tab" data-t="map" aria-selected="false">地図</button>
 </nav>
 
 <section id="walk">
@@ -93,11 +99,6 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 <div class="bar"><i id="bar"></i></div>
 <div class="book" id="list"></div>
 <div class="reward" id="reward"></div>
-<div class="card" style="margin-top:12px"><b>歩数の精度合わせ</b>
-<p class="hint">スマホによってセンサーの感度が違うため、みんなが公平に数えられるよう、この端末に合わせます。計測をはじめてから「合わせ開始」を押し、20歩ほど歩いてください。</p>
-<label class="hint" for="calN">実際に歩いた歩数</label><input id="calN" type="number" value="20" min="10" max="200">
-<button class="b p" id="calgo" style="width:100%;margin-top:6px">合わせ開始</button>
-<div class="msg" id="calmsg" hidden></div></div>
 <p class="hint" id="who" style="margin-top:12px"></p>
 <button class="b" id="logout" style="width:100%">ログアウト</button>
 <p class="hint">計測中は画面をつけたままにします。アプリを閉じたりスリープした間は数えられません。スマホを振っただけでは増えず、連続して歩いたときだけ数えます。</p>
@@ -113,6 +114,16 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 <p class="hint">QRは約30秒ごとに変わります。読み取れないときは、お店の画面の最新のQRをもう一度かざしてください。</p>
 </div>
 </section>
+
+<section id="map" hidden>
+<div class="card">
+<div id="mapbox"></div>
+<div class="row" style="margin-top:0"><button class="b p" id="locgo">現在地を表示</button><button class="b" id="locme" hidden>現在地に戻る</button></div>
+<div class="msg" id="locmsg" hidden></div>
+<p class="hint">現在地は、このスマホの中だけで使います。サーバーには送りません。屋外では、数十メートルずれることがあります。</p>
+</div>
+<div class="card"><b>チェックポイントまでの距離</b><div id="dist"></div></div>
+</section>
 </div>
 </main>
 
@@ -120,11 +131,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/nosleep/0.12.0/NoSleep.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 // ★キーは、自分のSupabaseの「Publishable key」（anon）に書き換えます
 const SUPABASE_URL="https://mmjwzavtectiehhrtdri.supabase.co";
-const SUPABASE_KEY="sb_publishable_Sa1oodYf6GzyGRWNFtANtg_K5MGnzNS";
+const SUPABASE_KEY="YOUR-ANON-PUBLIC-KEY";
 const ORG="学生団体ぐりーんぴーす";            // 主催団体名
 const CONTACT="（問い合わせ先のメールアドレスなどを入力）"; // ★必ず書き換える
 const KEEP_TEXT="景品の連絡が終わったあと、削除します。";  // ★保管期間は団体で決めて書き換える
@@ -139,6 +151,17 @@ function msg(el,t,ng){el.hidden=false;el.textContent=t;el.className="msg"+(ng?" 
 let CPS=[],DONE=[],steps=0;
 try{steps=parseInt(localStorage.getItem("motomachi_steps"),10)||0}catch(e){}
 const saveSteps=()=>{try{localStorage.setItem("motomachi_steps",String(steps))}catch(e){}};
+// 運営が「全員の歩数をゼロに戻す」を押すと、サーバーの番号が変わる。番号が変わっていたら、この端末の歩数を0にする
+async function checkEpoch(){
+ try{
+  const {data}=await sb.from("app_state").select("v").eq("k","steps_epoch").maybeSingle();
+  if(!data)return;
+  const v=String(data.v);let old=null;
+  try{old=localStorage.getItem("motomachi_epoch")}catch(e){}
+  if(old!==null&&old!==v){steps=0;saveSteps();render();msg($("smsg"),"運営が、歩数をゼロに戻しました。")}
+  try{localStorage.setItem("motomachi_epoch",v)}catch(e){}
+ }catch(e){}
+}
 
 function render(){
  $("steps").textContent=steps;
@@ -181,10 +204,12 @@ async function loadApp(){
  const {data:{user}}=await sb.auth.getUser();
  const [a,b,p]=await Promise.all([sb.from("checkpoints").select("*").order("sort").order("id"),sb.from("clears").select("checkpoint_id").eq("user_id",user.id),sb.from("participants").select("email").eq("user_id",user.id).maybeSingle()]);
  if(a.error)throw a.error;
- CPS=a.data||[];DONE=(b.data||[]).map(r=>r.checkpoint_id);render();
+ CPS=a.data||[];DONE=(b.data||[]).map(r=>r.checkpoint_id);render();drawPins();
  if(!p.data&&user)await sb.rpc("register",{p_email:user.email,p_nick:""});
  $("who").textContent="ログイン中："+user.email;
  $("reg").hidden=true;$("appbox").hidden=false;
+ checkEpoch();
+ if(!window._ep)window._ep=setInterval(checkEpoch,60000);
 }
 async function boot(){
  try{
@@ -228,7 +253,7 @@ async function claim(token){
  const had=DONE.includes(data.id);
  if(!had)DONE.push(data.id);
  const i=CPS.findIndex(c=>c.id===data.id);if(i>=0)CPS[i]=data;else CPS.push(data);
- render();
+ render();drawPins();
  msg(m,had?data.name+"はクリア済みです。":"ミッションクリア！"+data.name+"のスタンプをゲットしました。");
  stopCam();setTimeout(()=>openCp(data.id),400);
 }
@@ -258,9 +283,7 @@ function stopCam(){
 $("stopcam").onclick=stopCam;
 
 // ---- 歩数計 ----
-let running=false,CAL_TH=0;
-try{CAL_TH=parseFloat(localStorage.getItem("motomachi_cal"))||0}catch(e){}
-const getTh=()=>CAL_TH>0?CAL_TH:0.6;
+let running=false;
 function mkDet(th){return{th,last:0,run:0,pend:0,iv:0,n:0}}
 function feed(d,pk,now,env){
  if(pk<Math.max(d.th,env*0.45))return 0;
@@ -272,13 +295,13 @@ function feed(d,pk,now,env){
  if(d.run>=4){const k=d.pend+1;d.pend=0;d.n+=k;return k}
  d.pend++;return 0;
 }
-const E={g:9.8,s:0,p1:0,p2:0,t:0,env:1},MAIN=mkDet(0.6),CAL={on:false,dets:[]};
+const E={g:9.8,s:0,p1:0,p2:0,t:0,env:1},MAIN=mkDet(0.6);
 function onMotion(e){
  const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
  const now=performance.now()/1000,m=Math.hypot(a.x,a.y,a.z),dt=now-E.t;
  E.t=now;
  if(dt<=0)return;
- if(dt>0.5){E.g=m;E.s=E.p1=E.p2=0;[MAIN,...CAL.dets].forEach(d=>{d.run=0;d.pend=0;d.iv=0;d.last=0});return}
+ if(dt>0.5){E.g=m;E.s=E.p1=E.p2=0;MAIN.run=0;MAIN.pend=0;MAIN.iv=0;MAIN.last=0;return}
  E.g+=(m-E.g)*(1-Math.exp(-dt/0.8));
  E.s+=((m-E.g)-E.s)*(1-Math.exp(-dt/0.06));
  const v=E.s;
@@ -286,10 +309,8 @@ function onMotion(e){
  const peak=E.p1>E.p2&&E.p1>=v,pk=E.p1;
  E.p2=E.p1;E.p1=v;
  if(!peak)return;
- MAIN.th=getTh();
  const k=feed(MAIN,pk,now,E.env);
  if(k){steps+=k;saveSteps();render()}
- if(CAL.on)CAL.dets.forEach(d=>feed(d,pk,now,E.env));
 }
 let wl=null,ns=null;
 function lockState(){
@@ -306,6 +327,7 @@ async function lockScreen(){
 let hiddenAt=0;
 document.addEventListener("visibilitychange",()=>{
  if(document.visibilityState==="hidden"){hiddenAt=Date.now();return}
+ checkEpoch();
  if(running){lockScreen();if(hiddenAt&&Date.now()-hiddenAt>5000)msg($("smsg"),"画面を閉じていた間の歩数は、数えられていません。歩くときは画面をつけたままにしてください。",1)}
 });
 $("start").onclick=async()=>{
@@ -321,27 +343,67 @@ $("start").onclick=async()=>{
   msg($("smsg"),"計測をはじめました。スマホを持って歩いてみてください。");
  }catch(e){msg($("smsg"),"この端末ではセンサーが使えません。",1)}
 };
-$("calgo").onclick=()=>{
- const out=$("calmsg");
- if(!running){msg(out,"先に上の「計測をはじめる」を押してください。",1);return}
- if(!CAL.on){
-  CAL.dets=[0.3,0.45,0.6,0.8,1,1.3,1.7,2.2].map(mkDet);CAL.on=true;
-  $("calgo").textContent="終了して反映";msg(out,"いつもの持ち方で歩いて、歩き終えたら実際の歩数を入れて押してください。");return;
+// ---- 地図と現在地 ----
+let MAP=null,PINS={},ME=null,MEC=null,watchId=null,LAST=null,fitted=false;
+const hav=(a,b,c,d)=>{const r=x=>x*Math.PI/180,h=Math.sin(r(c-a)/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(r(d-b)/2)**2;return 12742000*Math.asin(Math.sqrt(h))};
+const fmtD=m=>m<=50?"すぐ近く":m<1000?"約"+Math.round(m/10)*10+"m":"約"+(m/1000).toFixed(1)+"km";
+const hasPos=c=>c.lat!=null&&c.lng!=null;
+function initMap(){
+ if(MAP)return;
+ if(typeof L==="undefined"){msg($("locmsg"),"地図を読み込めませんでした。電波を確認して、再読み込みしてください。",1);return}
+ MAP=L.map("mapbox").setView([36,138],5);
+ L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png",{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'}).addTo(MAP);
+ drawPins();
+}
+function drawPins(){
+ if(!MAP)return;
+ Object.values(PINS).forEach(m=>m.remove());PINS={};
+ const pts=[];
+ CPS.filter(hasPos).forEach(c=>{
+  const d=DONE.includes(c.id);
+  PINS[c.id]=L.marker([c.lat,c.lng],{icon:L.divIcon({className:"",html:`<div class="pin ${d?"done":""}">${c.id}</div>`,iconSize:[34,34],iconAnchor:[17,17]})}).addTo(MAP).on("click",()=>openCp(c.id));
+  pts.push([c.lat,c.lng]);
+ });
+ if(!fitted&&pts.length){MAP.fitBounds(pts,{padding:[40,40],maxZoom:17});fitted=true}
+ renderDist();
+}
+function renderDist(){
+ const rows=CPS.filter(hasPos).map(c=>({c,m:LAST?hav(LAST.lat,LAST.lng,c.lat,c.lng):null}));
+ if(!rows.length){$("dist").innerHTML='<p class="hint">地図に出すお店の場所が、まだ登録されていません。</p>';return}
+ rows.sort((a,b)=>(a.m==null)-(b.m==null)||(a.m-b.m)||a.c.id-b.c.id);
+ $("dist").innerHTML=rows.map(({c,m})=>`<div class="kv" style="cursor:pointer" data-id="${c.id}"><dt style="width:auto;flex:1;color:var(--ink)"><b>${c.id}. ${esc(c.name)}</b>${DONE.includes(c.id)?"　クリア済み":""}</dt><dd>${m==null?"":fmtD(m)}</dd></div>`).join("");
+}
+$("dist").addEventListener("click",e=>{const r=e.target.closest("[data-id]");if(r)openCp(+r.dataset.id)});
+function onPos(p){
+ LAST={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};
+ if(MAP){
+  const ll=[LAST.lat,LAST.lng];
+  if(!ME){
+   ME=L.marker(ll,{icon:L.divIcon({className:"",html:'<div class="me"></div>',iconSize:[18,18],iconAnchor:[9,9]}),interactive:false,zIndexOffset:1000}).addTo(MAP);
+   MEC=L.circle(ll,{radius:LAST.acc,weight:1,fillOpacity:.1,interactive:false}).addTo(MAP);
+   MAP.setView(ll,Math.max(MAP.getZoom(),16));
+  }else{ME.setLatLng(ll);MEC.setLatLng(ll).setRadius(LAST.acc)}
  }
- CAL.on=false;$("calgo").textContent="合わせ開始";
- const actual=parseInt($("calN").value,10)||20;
- if(CAL.dets.every(d=>d.n===0)){msg(out,"歩数を検出できませんでした。もう少し長く、まっすぐ歩いて試してください。",1);return}
- const diffs=CAL.dets.map(d=>Math.abs(d.n-actual)),min=Math.min(...diffs);
- const ties=CAL.dets.filter((d,i)=>diffs[i]===min),best=ties[Math.floor(ties.length/2)];
- CAL_TH=best.th;
- try{localStorage.setItem("motomachi_cal",String(CAL_TH))}catch(e){}
- msg(out,`この端末に合わせました（計測 ${best.n}歩 / 実際 ${actual}歩）。`);
+ renderDist();$("locme").hidden=false;
+}
+function stopLoc(){if(watchId!=null&&navigator.geolocation)navigator.geolocation.clearWatch(watchId);watchId=null;$("locgo").hidden=false}
+$("locgo").onclick=()=>{
+ initMap();
+ if(!navigator.geolocation){msg($("locmsg"),"この端末では、現在地を使えません。",1);return}
+ if(watchId!=null)return;
+ msg($("locmsg"),"現在地を調べています…");
+ watchId=navigator.geolocation.watchPosition(p=>{$("locmsg").hidden=true;$("locgo").hidden=true;onPos(p)},
+  err=>{stopLoc();msg($("locmsg"),err.code===1?"現在地の許可が必要です。ブラウザの設定で、このページの位置情報を許可してください。":"現在地を取得できませんでした。電波のよい場所で、もう一度試してください。",1)},
+  {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
 };
+$("locme").onclick=()=>{if(MAP&&LAST)MAP.setView([LAST.lat,LAST.lng],Math.max(MAP.getZoom(),16))};
 
 // ---- タブ ----
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
  document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
- ["walk","scan"].forEach(id=>$(id).hidden=id!==b.dataset.t);
+ ["walk","scan","map"].forEach(id=>$(id).hidden=id!==b.dataset.t);
+ if(b.dataset.t!=="map")stopLoc();
+ if(b.dataset.t==="map"){initMap();setTimeout(()=>MAP&&MAP.invalidateSize(),60)}
  if(b.dataset.t!=="scan")stopCam();
 });
 render();boot();
