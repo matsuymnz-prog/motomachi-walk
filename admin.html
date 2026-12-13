@@ -44,6 +44,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px so
 <button data-t="st" aria-selected="false">集計</button>
 <button id="out" style="margin-left:auto">ログアウト</button>
 </nav>
+<p class="hint" style="margin:0 0 8px">他のページ：<a href="prizes.html">景品送付リスト</a>　|　<a href="admins.html">管理者の管理</a></p>
 <div id="msg" class="msg" hidden></div>
 
 <div id="cp"></div>
@@ -67,7 +68,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px so
 <script>
 // ★ここを自分のSupabaseの値に書き換えます（Project Settings → API）
 const SUPABASE_URL="https://mmjwzavtectiehhrtdri.supabase.co";
-const SUPABASE_KEY="sb_publishable_Sa1oodYf6GzyGRWNFtANtg_K5MGnzNS";
+const SUPABASE_KEY="YOUR-ANON-PUBLIC-KEY";
 
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
@@ -83,7 +84,7 @@ async function enter(){
 }
 $("go").onclick=async()=>{
   const {error}=await sb.auth.signInWithPassword({email:$("em").value,password:$("pw").value});
-  if(error){$("lmsg").hidden=false;$("lmsg").textContent="ログインできませんでした。";return}
+  if(error){$("lmsg").hidden=false;$("lmsg").textContent="ログインできませんでした："+error.message;return}
   enter();
 };
 $("out").onclick=async()=>{await sb.auth.signOut();location.reload()};
