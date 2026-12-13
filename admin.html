@@ -57,7 +57,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px so
 <div id="stp" hidden class="card">
 <p id="tot" style="margin-top:0"></p>
 <table id="tbl"></table>
-<div class="row" style="margin-top:12px"><button class="b" id="csv">CSVで保存</button></div>
+<div class="row" style="margin-top:12px"><button class="b" id="csv">CSVで保存</button><button class="b" id="resetsteps">全員の歩数をゼロに戻す</button></div>
 </div>
 </section>
 </main>
@@ -67,7 +67,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px so
 <script>
 // ★ここを自分のSupabaseの値に書き換えます（Project Settings → API）
 const SUPABASE_URL="https://mmjwzavtectiehhrtdri.supabase.co";
-const SUPABASE_KEY="sb_publishable_Sa1oodYf6GzyGRWNFtANtg_K5MGnzNS";
+const SUPABASE_KEY="YOUR-ANON-PUBLIC-KEY";
 
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
@@ -153,6 +153,15 @@ async function stats(){
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="visitors.csv";a.click();
   };
 }
+
+// 全員の歩数をゼロに戻す（2回押すと実行）
+$("resetsteps").onclick=async()=>{
+  const b=$("resetsteps");
+  if(!b.dataset.s){b.dataset.s=1;b.textContent="本当に戻しますか？もう一度押すと実行します";return}
+  delete b.dataset.s;b.textContent="全員の歩数をゼロに戻す";
+  const {error}=await sb.rpc("reset_all_steps");
+  error?note("実行できませんでした："+error.message,1):note("全員の歩数のリセットを指示しました。参加者のスマホは、アプリを開いたとき（開いたままの場合は1分以内）に0に戻ります。スタンプは消えません。");
+};
 
 // タブ
 document.querySelectorAll("nav button[data-t]").forEach(b=>b.onclick=()=>{
