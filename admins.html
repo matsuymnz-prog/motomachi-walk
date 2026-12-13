@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>元町ウォーク 管理者の管理</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6ef;--surface:#fff;--ink:#1d2b22;--sub:#5d6b62;--line:#d5ddd0;--accent:#1f7a4d;--on:#fff;--ng:#e8553d}
+@media (prefers-color-scheme:dark){:root{--bg:#141b17;--surface:#1d2721;--ink:#e8efe9;--sub:#9fb0a5;--line:#2e3b33;--accent:#4cc38a;--on:#0b1d13;--ng:#ff7a63}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.6}
+main{max-width:640px;margin:0 auto;padding:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+input,button{font:inherit;color:var(--ink)}input{width:100%;padding:10px;margin:2px 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.b{padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer}.p{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:700}
+label,.hint{font-size:12px;color:var(--sub)}
+.msg{padding:10px;border-radius:8px;background:var(--bg);margin:8px 0;font-size:14px}.ng{color:var(--ng)}
+.item{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.item span{flex:1;word-break:break-all}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>管理者の管理</h1>
+<section id="login" class="card">
+<label for="em">メールアドレス（管理者）</label><input id="em" type="email" autocomplete="username">
+<label for="pw">パスワード</label><input id="pw" type="password" autocomplete="current-password">
+<button class="b p" id="go">ログイン</button><div class="msg ng" id="lmsg" hidden></div>
+</section>
+<section id="app" hidden>
+<div class="card"><b>管理者を追加する</b>
+<p class="hint">追加できるのは、すでにアカウントがある人だけです。まだなら、参加者アプリで新規登録してもらうか、Supabaseの Authentication → Users で作成してください。管理者になると、管理画面、参加者のメールアドレスなど、すべてを見られます。信頼できる人だけを追加してください。</p>
+<label for="ne">追加する人のメールアドレス</label><input id="ne" type="email">
+<button class="b p" id="add">管理者に追加</button></div>
+<div class="msg" id="msg" hidden></div>
+<div class="card"><b>今の管理者</b><div id="list"></div></div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+const SUPABASE_URL="https://mmjwzavtectiehhrtdri.supabase.co";
+const SUPABASE_KEY="sb_publishable_Sa1oodYf6GzyGRWNFtANtg_K5MGnzNS";
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+function note(t,ng){const m=$("msg");m.hidden=false;m.textContent=t;m.className="msg"+(ng?" ng":"")}
+let ME=null;
+async function enter(){
+  const {data:ok}=await sb.rpc("is_admin");
+  if(!ok){$("lmsg").hidden=false;$("lmsg").textContent="管理者の権限がありません。";await sb.auth.signOut();return}
+  const {data:{user}}=await sb.auth.getUser();ME=user&&user.id;
+  $("login").hidden=true;$("app").hidden=false;load();
+}
+$("go").onclick=async()=>{
+  const {error}=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});
+  if(error){$("lmsg").hidden=false;$("lmsg").textContent="ログインできませんでした："+error.message;return}
+  enter();
+};
+sb.auth.getSession().then(({data})=>{if(data.session)enter()});
+async function load(){
+  const {data,error}=await sb.rpc("admin_list");
+  if(error){note("読み込めませんでした："+error.message,1);return}
+  $("list").innerHTML=(data||[]).map(r=>`<div class="item"><span>${esc(r.mail)}${r.uid===ME?"（あなた）":""}</span>${r.uid===ME?"":`<button class="b" data-u="${r.uid}">外す</button>`}</div>`).join("");
+}
+$("add").onclick=async()=>{
+  const e=$("ne").value.trim();if(!e)return;
+  const {error}=await sb.rpc("add_admin",{p_email:e});
+  if(error){note(error.message.includes("no_such_user")?"そのメールアドレスのアカウントがありません。先に新規登録してもらってください。":"追加できませんでした："+error.message,1);return}
+  $("ne").value="";note(e+" を管理者に追加しました。");load();
+};
+$("list").addEventListener("click",async ev=>{
+  const b=ev.target.closest("[data-u]");if(!b)return;
+  if(!b.dataset.s){b.dataset.s=1;b.textContent="もう一度押すと外します";return}
+  const {error}=await sb.rpc("remove_admin",{p_user:b.dataset.u});
+  error?note("外せませんでした："+error.message,1):(note("管理者から外しました。"),load());
+});
+</script>
+</body>
+</html>
