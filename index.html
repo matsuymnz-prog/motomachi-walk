@@ -136,7 +136,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 <script>
 // ★キーは、自分のSupabaseの「Publishable key」（anon）に書き換えます
 const SUPABASE_URL="https://mmjwzavtectiehhrtdri.supabase.co";
-const SUPABASE_KEY="sb_publishable_Sa1oodYf6GzyGRWNFtANtg_K5MGnzNS";
+const SUPABASE_KEY="YOUR-ANON-PUBLIC-KEY";
 const ORG="学生団体ぐりーんぴーす";            // 主催団体名
 const CONTACT="（問い合わせ先のメールアドレスなどを入力）"; // ★必ず書き換える
 const KEEP_TEXT="景品の連絡が終わったあと、削除します。";  // ★保管期間は団体で決めて書き換える
@@ -344,7 +344,7 @@ $("start").onclick=async()=>{
  }catch(e){msg($("smsg"),"この端末ではセンサーが使えません。",1)}
 };
 // ---- 地図と現在地 ----
-let MAP=null,PINS={},ME=null,MEC=null,watchId=null,LAST=null,fitted=false;
+let tileErr=0,MAP=null,PINS={},ME=null,MEC=null,watchId=null,LAST=null,fitted=false;
 const hav=(a,b,c,d)=>{const r=x=>x*Math.PI/180,h=Math.sin(r(c-a)/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(r(d-b)/2)**2;return 12742000*Math.asin(Math.sqrt(h))};
 const fmtD=m=>m<=50?"すぐ近く":m<1000?"約"+Math.round(m/10)*10+"m":"約"+(m/1000).toFixed(1)+"km";
 const hasPos=c=>c.lat!=null&&c.lng!=null;
@@ -352,7 +352,7 @@ function initMap(){
  if(MAP)return;
  if(typeof L==="undefined"){msg($("locmsg"),"地図を読み込めませんでした。電波を確認して、再読み込みしてください。",1);return}
  MAP=L.map("mapbox").setView([36,138],5);
- L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png",{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'}).addTo(MAP);
+ L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png",{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'}).addTo(MAP).on("tileerror",()=>{if(++tileErr===3)msg($("locmsg"),"地図の画像を読み込めませんでした。電波を確認して、再読み込みしてください。",1)});
  drawPins();
 }
 function drawPins(){
