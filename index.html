@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>元町ウォーク</title>
+<title>元町ウォーキング大会</title>
 <style>
 :root{color-scheme:light dark;--bg:#f3f6ef;--surface:#fff;--ink:#1d2b22;--sub:#5d6b62;--line:#d5ddd0;--accent:#1f7a4d;--on:#fff;--stamp:#e8553d;--soft:#e4efe3}
 @media (prefers-color-scheme:dark){:root{--bg:#141b17;--surface:#1d2721;--ink:#e8efe9;--sub:#9fb0a5;--line:#2e3b33;--accent:#4cc38a;--on:#0b1d13;--stamp:#ff7a63;--soft:#223229}}
@@ -61,7 +61,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 </head>
 <body>
 <main>
-<h1>元町ウォーク</h1>
+<h1>元町ウォーキング大会</h1>
 <p class="sub">歩いて、チェックポイントでQRを読み取ろう</p>
 <div class="msg ng" id="bootmsg" hidden></div>
 <section id="reg" class="card" hidden>
@@ -72,6 +72,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 <p class="hint so" hidden>8文字以上の、半角の英字と数字だけ（記号やスペースは使えません）</p>
 <label class="hint so" for="rpw2" hidden>パスワード（確認のため、もう一度）</label><input class="so" id="rpw2" type="password" autocomplete="new-password" hidden>
 <label class="hint so" hidden><input type="checkbox" id="rag" style="width:auto;margin-right:6px">メールアドレスを、景品のご連絡のためだけに使うことに同意します</label>
+<p class="hint so" hidden>入力したメールアドレスに景品の連絡をします。まちがいがないか、もう一度確認してください。</p>
+<details class="so" hidden><summary class="hint">個人情報の取り扱い</summary><p class="hint" id="priv"></p></details>
 <button class="b p" id="rgo" style="width:100%;margin-top:8px">ログイン</button>
 <div class="msg ng" id="rmsg" hidden></div>
 </section>
@@ -82,6 +84,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 </nav>
 
 <section id="walk">
+<details class="card" style="margin-bottom:12px"><summary><b>あそびかた</b></summary><ol style="margin:8px 0 0;padding-left:1.4em;font-size:14px"><li>「計測をはじめる」を押して、歩きます。</li><li>チェックポイントのお店で、QRコードを見せてもらいます。</li><li>「読み取る」でQRを読み取ると、スタンプがもらえます。</li><li>条件を満たした方に、メールで景品の連絡をします。</li></ol></details>
 <div class="steps"><div class="n" id="steps">0</div><div class="l">歩（約<span id="km">0.00</span> km）</div>
 <div class="row"><button class="b" id="start">計測をはじめる</button></div></div>
 <div class="msg" id="smsg" hidden></div>
@@ -95,7 +98,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 <label class="hint" for="calN">実際に歩いた歩数</label><input id="calN" type="number" value="20" min="10" max="200">
 <button class="b p" id="calgo" style="width:100%;margin-top:6px">合わせ開始</button>
 <div class="msg" id="calmsg" hidden></div></div>
-<button class="b" id="logout" style="width:100%;margin-top:12px">ログアウト</button>
+<p class="hint" id="who" style="margin-top:12px"></p>
+<button class="b" id="logout" style="width:100%">ログアウト</button>
 <p class="hint">計測中は画面をつけたままにします。アプリを閉じたりスリープした間は数えられません。スマホを振っただけでは増えず、連続して歩いたときだけ数えます。</p>
 </section>
 
@@ -105,6 +109,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 <video id="video" playsinline muted hidden></video>
 <div class="row"><button class="b p" id="cam">カメラを起動</button><button class="b" id="stopcam" hidden>止める</button></div>
 <div class="msg" id="qmsg" hidden></div>
+<p class="hint">LINEなどのアプリ内ブラウザでは、カメラが動かないことがあります。その場合は、SafariかChromeで開き直してください。</p>
 <p class="hint">QRは約30秒ごとに変わります。読み取れないときは、お店の画面の最新のQRをもう一度かざしてください。</p>
 </div>
 </section>
@@ -120,6 +125,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 // ★キーは、自分のSupabaseの「Publishable key」（anon）に書き換えます
 const SUPABASE_URL="https://mmjwzavtectiehhrtdri.supabase.co";
 const SUPABASE_KEY="sb_publishable_Sa1oodYf6GzyGRWNFtANtg_K5MGnzNS";
+const ORG="学生団体ぐりーんぴーす";            // 主催団体名
+const CONTACT="（問い合わせ先のメールアドレスなどを入力）"; // ★必ず書き換える
+const KEEP_TEXT="景品の連絡が終わったあと、削除します。";  // ★保管期間は団体で決めて書き換える
 const PRIZE=4;      // 参加賞に必要なクリア数
 const STRIDE=0.7;   // 歩幅(m)
 
@@ -141,7 +149,7 @@ function render(){
  $("list").innerHTML=CPS.map(c=>{
   const d=DONE.includes(c.id),ini=esc(String(c.name).trim().charAt(0)||"済");
   return `<button class="slot ${d?"done":""}" data-id="${c.id}" aria-label="${esc(c.name)}、${d?"クリア済み":"未訪問"}"><span class="mark">${d?ini:c.id}</span><span class="nm">${esc(c.name)}</span><span class="st">${d?"クリア":"未訪問"}</span></button>`}).join("");
- $("reward").textContent=total&&n>=total?"全部クリア！ゴールで参加賞と抽選に進めます。":n>=need&&need>0?`${need}か所クリア。ゴールで参加賞を受け取れます（全部回ると抽選にも参加）。`:`${need}か所回ると参加賞、全部回ると抽選に進めます。`;
+ $("reward").textContent=total&&n>=total?"全部クリア！景品の対象です。大会のあと、登録のメールアドレスに連絡します。":n>=need&&need>0?`${need}か所クリア。景品の対象です。大会のあと、登録のメールアドレスに連絡します。`:`${need}か所回ると、景品の対象になります。`;
 }
 
 // ---- お店の紹介ページ ----
@@ -167,13 +175,15 @@ function setMode(m){
  $("tabLogin").className="b"+(m==="login"?" p":"");$("tabSign").className="b"+(m==="sign"?" p":"");
  $("rpw").autocomplete=m==="sign"?"new-password":"current-password";$("rmsg").hidden=true;
 }
+$("priv").textContent=ORG+"が、景品のご連絡のためだけに、メールアドレスとニックネームを使います。"+KEEP_TEXT+" 問い合わせ先："+CONTACT;
 $("tabLogin").onclick=()=>setMode("login");$("tabSign").onclick=()=>setMode("sign");
 async function loadApp(){
  const {data:{user}}=await sb.auth.getUser();
- const [a,b,p]=await Promise.all([sb.from("checkpoints").select("*").order("sort").order("id"),sb.from("clears").select("checkpoint_id"),sb.from("participants").select("email").maybeSingle()]);
+ const [a,b,p]=await Promise.all([sb.from("checkpoints").select("*").order("sort").order("id"),sb.from("clears").select("checkpoint_id").eq("user_id",user.id),sb.from("participants").select("email").eq("user_id",user.id).maybeSingle()]);
  if(a.error)throw a.error;
  CPS=a.data||[];DONE=(b.data||[]).map(r=>r.checkpoint_id);render();
  if(!p.data&&user)await sb.rpc("register",{p_email:user.email,p_nick:""});
+ $("who").textContent="ログイン中："+user.email;
  $("reg").hidden=true;$("appbox").hidden=false;
 }
 async function boot(){
@@ -293,7 +303,11 @@ async function lockScreen(){
  try{if(!(wl&&!wl.released)&&typeof NoSleep!=="undefined"){ns=ns||new NoSleep();await ns.enable()}}catch(e){}
  lockState();
 }
-document.addEventListener("visibilitychange",()=>{if(running&&document.visibilityState==="visible")lockScreen()});
+let hiddenAt=0;
+document.addEventListener("visibilitychange",()=>{
+ if(document.visibilityState==="hidden"){hiddenAt=Date.now();return}
+ if(running){lockScreen();if(hiddenAt&&Date.now()-hiddenAt>5000)msg($("smsg"),"画面を閉じていた間の歩数は、数えられていません。歩くときは画面をつけたままにしてください。",1)}
+});
 $("start").onclick=async()=>{
  if(!running)lockScreen();
  if(running)return;
