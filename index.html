@@ -111,6 +111,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 <div class="row"><button class="b p" id="cam">カメラを起動</button><button class="b" id="stopcam" hidden>止める</button></div>
 <div class="msg" id="qmsg" hidden></div>
 <p class="hint">LINEなどのアプリ内ブラウザでは、カメラが動かないことがあります。その場合は、SafariかChromeで開き直してください。</p>
+<p class="hint">読み取れないときは、QRを枠の中央に入れて、20〜30cmほど離してください。QRの画面が暗いときは、明るさを上げてもらい、画面の反射や手ぶれにも気をつけてください。</p>
 <p class="hint">QRは約30秒ごとに変わります。読み取れないときは、お店の画面の最新のQRをもう一度かざしてください。</p>
 </div>
 </section>
@@ -129,17 +130,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--stamp);outline-
 
 <dialog id="dlg"><div id="dbody"></div><button class="b" id="dclose">とじる</button></dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/nosleep/0.12.0/NoSleep.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/nosleep.js@0.12.0/dist/NoSleep.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 // ★キーは、自分のSupabaseの「Publishable key」（anon）に書き換えます
 const SUPABASE_URL="https://mmjwzavtectiehhrtdri.supabase.co";
-const SUPABASE_KEY="sb_publishable_Sa1oodYf6GzyGRWNFtANtg_K5MGnzNS";
+const SUPABASE_KEY="YOUR-ANON-PUBLIC-KEY";
 const ORG="学生団体ぐりーんぴーす";            // 主催団体名
-const CONTACT="matsuymnz@gmail.com"; // ★必ず書き換える
-const KEEP_TEXT="景品の連絡が終わったあと、2か月後に削除します。";  // ★保管期間は団体で決めて書き換える
+const CONTACT="（問い合わせ先のメールアドレスなどを入力）"; // ★必ず書き換える
+const KEEP_TEXT="景品の連絡が終わったあと、削除します。";  // ★保管期間は団体で決めて書き換える
 const PRIZE=4;      // 参加賞に必要なクリア数
 const STRIDE=0.7;   // 歩幅(m)
 
@@ -259,20 +260,26 @@ async function claim(token){
 }
 let stream=null,raf=0,busy=false;
 const video=$("video"),cv=document.createElement("canvas"),ctx=cv.getContext("2d",{willReadFrequently:true});
+let lastScan=0;
 function tick(){
  if(!stream)return;
- if(video.readyState===video.HAVE_ENOUGH_DATA){
-  cv.width=video.videoWidth;cv.height=video.videoHeight;ctx.drawImage(video,0,0);
+ const now=performance.now();
+ if(video.readyState===video.HAVE_ENOUGH_DATA&&now-lastScan>100){
+  lastScan=now;
+  const sc=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight));
+  cv.width=Math.round(video.videoWidth*sc);cv.height=Math.round(video.videoHeight*sc);
+  ctx.drawImage(video,0,0,cv.width,cv.height);
   const im=ctx.getImageData(0,0,cv.width,cv.height),q=jsQR(im.data,im.width,im.height);
   if(q&&q.data&&!busy){busy=true;claim(q.data).finally(()=>setTimeout(()=>busy=false,2000))}
  }
  raf=requestAnimationFrame(tick);
 }
 $("cam").onclick=async()=>{
+ if(typeof jsQR==="undefined"){msg($("qmsg"),"QRを読み取る部品を読み込めませんでした。電波を確認して、ページを再読み込みしてください。",1);return}
  try{
-  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}}});
   video.srcObject=stream;video.hidden=false;await video.play();
-  $("stopcam").hidden=false;$("cam").hidden=true;tick();
+  $("stopcam").hidden=false;$("cam").hidden=true;msg($("qmsg"),"カメラを起動しました。QRコードを画面の中央に入れてください。");tick();
  }catch(e){msg($("qmsg"),"カメラを使えませんでした。ブラウザのカメラの許可を確認してください。",1)}
 };
 function stopCam(){
